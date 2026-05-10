@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Juego 2D Celular</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #222; font-family: sans-serif; touch-action: none; }
+        canvas { display: block; background: #000; }
+        
+        /* Controles */
+        .controls { position: absolute; bottom: 20px; width: 100%; display: flex; justify-content: space-between; padding: 0 20px; box-sizing: border-box; }
+        .d-pad { display: grid; grid-template-columns: 60px 60px 60px; grid-template-rows: 60px 60px; gap: 5px; }
+        .btn { width: 60px; height: 60px; background: rgba(255,255,255,0.3); border-radius: 10px; display: flex; align-items: center; justify-content: center; color: white; font-weight: bold; font-size: 24px; -webkit-user-select: none; }
+        .btn:active { background: rgba(255,255,255,0.6); }
+        .shoot-btn { width: 80px; height: 80px; background: rgba(255, 0, 0, 0.5); border-radius: 50%; border: 4px solid white; color: white; display: flex; align-items: center; justify-content: center; font-weight: bold; -webkit-user-select: none; }
+        
+        #menu { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(0,0,0,0.9); padding: 20px; border-radius: 15px; text-align: center; color: white; width: 80%; }
+        .arma-btn { padding: 10px; margin: 5px; width: 100%; font-size: 16px; border-radius: 5px; border: none; }
+    </style>
+</head>
+<body>
+
+    <div id="menu">
+        <h2>Selecciona Arma</h2>
+        <button class="arma-btn" onclick="elegir('sniper')">Sniper</button>
+        <button class="arma-btn" onclick="elegir('minigun')">Minigun</button>
+        <button class="arma-btn" onclick="elegir('lanzallamas')" style="background:orange;">🔥 LANZALLAMAS (ROTA) 🔥</button>
+        <p id="selección"></p>
+        <button id="iniciar" style="display:none; background:#0f0; padding:15px; width:100%; font-weight:bold;" onclick="iniciar()">¡INICIAR!</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Botones de Control -->
+    <div class="controls" id="ui-controls" style="display:none;">
+        <div class="d-pad">
+            <div></div> <div class="btn" id="up">↑</div> <div></div>
+            <div class="btn" id="left">←</div> <div class="btn" id="down">↓</div> <div class="btn" id="right">→</div>
+        </div>
+        <div class="shoot-btn" id="shoot">PUM!</div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        let arma = "";
+        let juegoActivo = false;
+        let jugador = { x: 50, y: canvas.height/2, vida: 100, size: 40, spd: 5 };
+        let enemigos = [];
+        let balas = [];
+        let jefe = null;
+        let frames = 0;
+        let teclas = { up: false, down: false, left: false, right: false };
+
+        // Configuración de controles
+        const setupBtn = (id, key) => {
+            const btn = document.getElementById(id);
+            btn.addEventListener('touchstart', (e) => { e.preventDefault(); teclas[key] = true; });
+            btn.addEventListener('touchend', (e) => { e.preventDefault(); teclas[key] = false; });
+        };
+        setupBtn('up', 'up'); setupBtn('down', 'down'); setupBtn('left', 'left'); setupBtn('right', 'right');
+
+        document.getElementById('shoot').addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            disparar();
+        });
+
+        function elegir(tipo) {
+            arma = tipo;
+            document.getElementById('selección').innerText = "Elegiste: " + tipo;
+            document.getElementById('iniciar').style.display = "block";
+        }
+
+        function iniciar() {
+            document.getElementById('menu').style.display = "none";
+            document.getElementById('ui-controls').style.display = "flex";
+            juegoActivo = true;
+            setInterval(crearEnemigo, 5000);
+            bucle();
+        }
+
+        function disparar() {
+            if(!juegoActivo) return;
+            let dmg = arma === 'lanzallamas' ? 35 : (arma === 'sniper' ? 60 : 15);
+            balas.push({ x: jugador.x + 40, y: jugador.y + 20, v: dmg });
+        }
+
+        function crearEnemigo() {
+            if(!juegoActivo) return;
+            enemigos.push({ x: canvas.width, y: Math.random() * (canvas.height - 150), vida: 1 });
+        }
+
+        function bucle() {
+            if(!juegoActivo) return;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            frames++;
+
+            // Movimiento
+            if(teclas.up && jugador.y > 0) jugador.y -= jugador.spd;
+            if(teclas.down && jugador.y < canvas.height - 150) jugador.y += jugador.spd;
+            if(teclas.left && jugador.x > 0) jugador.x -= jugador.spd;
+            if(teclas.right && jugador.x < canvas.width - 50) jugador.x += jugador.spd;
+
+            // Dibujar Jugador
+            ctx.fillStyle = "yellow";
+            ctx.fillRect(jugador.x, jugador.y, jugador.size, jugador.size);
+
+            // Jefe al minuto
+            if(frames === 3600) jefe = { x: canvas.width - 150, y: canvas.height/2 - 50, vida: 100, size: 120 };
+
+            // Balas
+            ctx.fillStyle = "cyan";
+            balas.forEach((b, i) => {
+                b.x += 10;
+                ctx.fillRect(b.x, b.y, 20, 8);
+                if(b.x > canvas.width) balas.splice(i, 1);
+            });
+
+            // Enemigos (Rojos con verde y "N")
+            enemigos.forEach((en, i) => {
+                en.x -= 2;
+                ctx.fillStyle = "red";
+                ctx.fillRect(en.x, en.y, 45, 45);
+                ctx.fillStyle = "green";
+                ctx.fillRect(en.x + 22, en.y, 23, 45);
+                ctx.fillStyle = "white";
+                ctx.fillText("N", en.x + 28, en.y + 28);
+
+                balas.forEach((b, bi) => {
+                    if(b.x > en.x && b.x < en.x+45 && b.y > en.y && b.y < en.y+45) {
+                        enemigos.splice(i, 1);
+                        balas.splice(bi, 1);
+                    }
+                });
+            });
+
+            // Jefe con Cuernos
+            if(jefe) {
+                ctx.fillStyle = "red";
+                ctx.fillRect(jefe.x, jefe.y, jefe.size, jefe.size);
+                ctx.fillStyle = "black"; // Cuernos
+                ctx.beginPath();
+                ctx.moveTo(jefe.x, jefe.y); ctx.lineTo(jefe.x+20, jefe.y-40); ctx.lineTo(jefe.x+40, jefe.y); ctx.fill();
+                ctx.beginPath();
+                ctx.moveTo(jefe.x+80, jefe.y); ctx.lineTo(jefe.x+100, jefe.y-40); ctx.lineTo(jefe.x+120, jefe.y); ctx.fill();
+
+                balas.forEach((b, bi) => {
+                    if(b.x > jefe.x && b.x < jefe.x + jefe.size && b.y > jefe.y && b.y < jefe.y + jefe.size) {
+                        jefe.vida -= b.v;
+                        balas.splice(bi, 1);
+                    }
+                });
+                if(jefe.vida <= 0) { alert("¡Ganaste!"); location.reload(); }
+            }
+
+            ctx.fillStyle = "white";
+            ctx.font = "20px Arial";
+            ctx.fillText("Vida: " + jugador.vida, 20, 30);
+            if(jefe) ctx.fillText("JEFE: " + jefe.vida, canvas.width - 150, 30);
+
+            requestAnimationFrame(bucle);
+        }
+    </script>
+</body>
+                                                 </html>
